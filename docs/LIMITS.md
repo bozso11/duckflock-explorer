@@ -34,9 +34,15 @@ Last updated: 2026-11-08 (0.4.1).
 
 ## Known limitations without a number
 
-1. **Storage format compatibility.** Files written before DuckDB 0.10 and
-   files written by a newer DuckDB than the installed package may not
-   open. Reported per file as `incompatible_version`.
+1. **Storage format compatibility.** The installed duckdb package decides
+   which files open: duckdb 2.0.1 (the lock) reads storage versions 64 to 69,
+   i.e., files of DuckDB 0.9 to 2.0. A file written by a newer DuckDB (for
+   example storage version 70 from DuckDB 2.1) is refused by DuckDB itself
+   and reported per file as `incompatible_version`, with the installed duckdb
+   version in the message; the fix is a duckdb upgrade (D-053). The catalog's
+   `storage_version` of a DuckDB 2.0+ file comes from the database header,
+   because the main header holds the placeholder 999; an encrypted 2.0+ file
+   keeps 999, because its database header cannot be read without the key.
 2. **Writer lock.** A file held open read-write by another process cannot
    be read. Reported per file as `locked`, not retried.
 3. **Catalog single writer.** While a scan rebuilds the catalog the UI must

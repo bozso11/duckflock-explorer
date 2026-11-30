@@ -172,7 +172,8 @@ def test_a_spilling_query_writes_nothing_beside_the_scanned_file(tmp_path: Path)
         stop.set()
         watcher.join()
     assert beside == {"spill.duckdb"}
-    assert any(name.startswith("duckdb_temp_storage") for name in in_temp), in_temp
+    # duckdb 1.x names the spill files duckdb_temp_storage*, 2.0 duckdb_temp_<pid>_*
+    assert any(name.startswith("duckdb_temp") for name in in_temp), in_temp
 
 
 # ---------------------------------------------------------------- run_query
@@ -485,9 +486,10 @@ def test_export_runs_the_sql_as_given(qdb: Path, cfg: QueryConfig) -> None:
 
 def test_export_errors(qdb: Path, cfg: QueryConfig) -> None:
     pytest.importorskip("pyarrow")
-    with pytest.raises(QueryError) as caught:
-        export_query(qdb, "create temp table q (i integer)", "csv", cfg)
-    assert caught.value.kind == "sql" and "no rows" in caught.value.message
+    if int(duckdb.__version__.split(".")[0]) < 2:  # DuckDB 2.0 returns a result for every statement
+        with pytest.raises(QueryError) as caught:
+            export_query(qdb, "create temp table q (i integer)", "csv", cfg)
+        assert caught.value.kind == "sql" and "no rows" in caught.value.message
     with pytest.raises(QueryError) as caught:
         export_query(qdb, "insert into t default values", "parquet", cfg)
     assert caught.value.kind == "read_only"

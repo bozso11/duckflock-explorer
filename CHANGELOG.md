@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+1. DuckDB 2.0 support (D-053): the dependency pin is `duckdb>=1.1,<3` and the lock moves from
+   1.5.6 to 2.0.1, so files with storage version 69 open. The error "we can only read versions
+   between 64 and 68" came from duckdb 1.5.6 itself; the tool has no version list of its own.
+2. `read_header` resolves the placeholder 999 that DuckDB 2.0+ writes into the main header to the
+   real storage version from the active database header, so the catalog shows 69, not 999.
+3. An `incompatible_version` error message starts with the installed duckdb version, so a file of a
+   newer DuckDB points to the fix (upgrade the duckdb package).
+4. Under duckdb 2.0 a DDL statement returns a `Count` result, so exporting one gives that row
+   instead of the "no rows" error.
+
 ## 0.5.0 (2026-11-09)
 
 Renamed to duckflock-explorer; no functional change (decision D-051, recipe in

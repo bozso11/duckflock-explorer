@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from duckflock_core import discovery
@@ -49,6 +50,39 @@ def test_read_header_ignores_a_garbage_storage_version(tmp_path: Path) -> None:
     assert read_header(fake_duckdb(tmp_path / "a.duckdb", version=2**63 - 1)) == (True, 2**63 - 1)
     assert read_header(fake_duckdb(tmp_path / "b.duckdb", version=2**63)) == (True, None)
     assert read_header(fake_duckdb(tmp_path / "c.duckdb", version=2**64 - 1)) == (True, None)
+
+
+def db_header(iteration: int, version: int) -> bytes:
+    """A 4096-byte database header block: iteration at byte 8, storage version at byte 56."""
+    block = bytearray(4096)
+    block[8:16] = iteration.to_bytes(8, "little")
+    block[56:64] = version.to_bytes(8, "little")
+    return bytes(block)
+
+
+def test_read_header_resolves_the_placeholder_of_duckdb_2(tmp_path: Path) -> None:
+    """DuckDB 2.0+ writes 999 in the main header; the active database header has the version."""
+    main = (bytes(8) + b"DUCK" + (999).to_bytes(8, "little")).ljust(4096, bytes(1))
+    path = tmp_path / "v2.duckdb"
+    path.write_bytes(main + db_header(1, 69) + db_header(0, 1))
+    assert read_header(path) == (True, 69)
+    path.write_bytes(main + db_header(3, 69) + db_header(4, 70))  # the higher iteration wins
+    assert read_header(path) == (True, 70)
+    path.write_bytes(main)  # truncated: the placeholder stays
+    assert read_header(path) == (True, 999)
+
+
+def test_read_header_of_a_file_written_by_the_installed_duckdb(tmp_path: Path) -> None:
+    path = tmp_path / "real.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute("create table t as select 1 a")
+    con.close()
+    is_duckdb, version = read_header(path)
+    assert is_duckdb and version is not None
+    if int(duckdb.__version__.split(".")[0]) >= 2:
+        assert 69 <= version < 999  # the placeholder is resolved
+    else:
+        assert version == 64
 
 
 def test_read_header_missing_file_raises(tmp_path: Path) -> None:

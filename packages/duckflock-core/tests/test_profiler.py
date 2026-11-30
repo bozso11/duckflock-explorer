@@ -442,6 +442,18 @@ def test_classify_error(exception: BaseException, expected: str) -> None:
     assert error.exception == type(exception).__name__
 
 
+def test_classify_error_incompatible_version_names_the_installed_duckdb() -> None:
+    """The message of duckdb 1.5.6 opening a file written by duckdb 2.0.1 (reproduced)."""
+    exc = duckdb.IOException(
+        "IO Error: Trying to read a database file with version number 69, but we can only read "
+        "versions between 64 and 68.\nThe database file was created with a newer version of DuckDB."
+    )
+    error = classify_error(exc)
+    assert error.type == "incompatible_version"
+    assert error.message.startswith(f"[installed duckdb {duckdb.__version__};")
+    assert "version number 69" in error.message
+
+
 def test_classify_error_truncates_the_message_and_ignores_case() -> None:
     error = classify_error(RuntimeError("X" * 2000 + " COULD NOT SET LOCK"))
     assert len(error.message) == 500

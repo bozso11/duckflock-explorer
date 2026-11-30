@@ -22,6 +22,13 @@ MAGIC_OFFSET = 8
 STORAGE_VERSION_OFFSET = 12
 HEADER_BYTES = 20  # magic ends at byte 12, the uint64 storage version at byte 20 (verified)
 _MAX_STORAGE_VERSION = 2**63 - 1  # a larger value is garbage, not a version (R-01)
+# DuckDB 2.0 and later write this placeholder into the main header and keep the real storage
+# version in the two database headers (blocks at 4096 and 8192, the one with the higher
+# iteration is active), as a uint64 at byte 56 of the header (verified on duckdb 2.0.1).
+DEPRECATED_STORAGE_VERSION = 999
+_DB_HEADER_OFFSETS = (4096, 8192)
+_DB_ITERATION_OFFSET = 8
+_DB_STORAGE_VERSION_OFFSET = 56
 _SKIP_SUFFIXES = (".wal", ".tmp")
 
 
@@ -51,21 +58,40 @@ class DiscoveryResult:
 
 
 def read_header(path: Path) -> tuple[bool, int | None]:
-    """Return ``(is_duckdb, storage_version)`` from the first 20 bytes of a file.
+    """Return ``(is_duckdb, storage_version)`` from the file header.
 
     Bytes 8..11 are ``b"DUCK"``; bytes 12..19 are the storage version as a
     little-endian uint64; a value above ``2**63 - 1`` is reported as ``None``
-    (a header with the magic but garbage after it). Raises ``OSError`` when the
-    file cannot be read.
+    (a header with the magic but garbage after it). When that value is the
+    placeholder 999 of DuckDB 2.0 and later, the storage version of the active
+    database header is returned instead (999 if it cannot be read). Raises
+    ``OSError`` when the file cannot be read.
     """
     with open(path, "rb") as handle:
         head = handle.read(HEADER_BYTES)
-    if head[MAGIC_OFFSET : MAGIC_OFFSET + len(MAGIC)] != MAGIC:
-        return False, None
-    if len(head) < HEADER_BYTES:
-        return True, None
-    version = int.from_bytes(head[STORAGE_VERSION_OFFSET:HEADER_BYTES], "little")
+        if head[MAGIC_OFFSET : MAGIC_OFFSET + len(MAGIC)] != MAGIC:
+            return False, None
+        if len(head) < HEADER_BYTES:
+            return True, None
+        version = int.from_bytes(head[STORAGE_VERSION_OFFSET:HEADER_BYTES], "little")
+        if version == DEPRECATED_STORAGE_VERSION:
+            version = _active_storage_version(handle) or version
     return True, (version if version <= _MAX_STORAGE_VERSION else None)
+
+
+def _active_storage_version(handle) -> int | None:
+    """The storage version of the database header with the higher iteration, or ``None``."""
+    best: tuple[int, int] | None = None  # (iteration, storage version)
+    for offset in _DB_HEADER_OFFSETS:
+        handle.seek(offset)
+        block = handle.read(_DB_STORAGE_VERSION_OFFSET + 8)
+        if len(block) < _DB_STORAGE_VERSION_OFFSET + 8:
+            return None
+        iteration = int.from_bytes(block[_DB_ITERATION_OFFSET : _DB_ITERATION_OFFSET + 8], "little")
+        version = int.from_bytes(block[_DB_STORAGE_VERSION_OFFSET:], "little")
+        if best is None or iteration > best[0]:
+            best = (iteration, version)
+    return best[1] if best and 0 < best[1] <= _MAX_STORAGE_VERSION else None
 
 
 def looks_locked(exc: BaseException) -> bool:

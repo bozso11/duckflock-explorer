@@ -21,7 +21,8 @@ the CLI, notebooks and tests.
 
 1. **discovery**: walks the root, filters by extension, checks the DuckDB
    header magic, records size, mtime, WAL sibling, storage version (none when
-   the header value is above 2^63 - 1). The cache directory is pruned from the
+   the header value is above 2^63 - 1; the placeholder 999 of DuckDB 2.0+ is
+   resolved from the active database header, D-053). The cache directory is pruned from the
    walk. A file a writer holds open (unreadable on Windows) stays a candidate
    and is reported `locked` by the profiler.
 2. **profiler**: worker entry point; opens one file read-only with capped

@@ -73,7 +73,7 @@ _LOCKED = (
 _MISSING = ("database does not exist", "no such file")
 _NOT_DUCKDB = ("not a valid duckdb database file",)
 _CORRUPT = ("corrupt", "checksum", "reached the end of the file")
-_INCOMPATIBLE = ("version number",)  # TBC: not reproduced
+_INCOMPATIBLE = ("version number",)  # verified with duckdb 1.5.6 opening a 2.0.1 file
 _ENCRYPTED = ("encrypt",)  # "Cannot open encrypted database ... without a key" (R-11, tested)
 
 _MESSAGE_LIMIT = 500
@@ -119,6 +119,10 @@ def classify_error(exc: BaseException) -> ProfileError:
         error_type = "encrypted"
     else:
         error_type = "other"
+    if error_type == "incompatible_version":
+        # DuckDB's own check: a file written by a newer DuckDB than the installed package.
+        hint = f"[installed duckdb {duckdb.__version__}; a newer duckdb package may read it] "
+        text = hint + text
     return ProfileError(
         type=error_type,  # type: ignore[arg-type]
         message=text[:_MESSAGE_LIMIT],
