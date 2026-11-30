@@ -13,6 +13,9 @@
    newer DuckDB points to the fix (upgrade the duckdb package).
 4. Under duckdb 2.0 a DDL statement returns a `Count` result, so exporting one gives that row
    instead of the "no rows" error.
+5. CI runs on Node.js 24 actions (GitHub deprecated Node.js 20): `actions/checkout@v7` and
+   `astral-sh/setup-uv` v10.4.0, pinned by commit SHA, because setup-uv no longer publishes major
+   tags such as `@v10`.
 
 ## 0.5.0 (2026-11-09)
 
